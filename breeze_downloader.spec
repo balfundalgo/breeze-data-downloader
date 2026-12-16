@@ -16,17 +16,38 @@ block_cipher = None
 # Collect all customtkinter assets (themes, images)
 ctk_datas = collect_data_files("customtkinter")
 
+# Collect all breeze_connect submodules
+breeze_hidden = collect_submodules("breeze_connect")
+
+# breeze_connect.py does a bare `import config` (config.py lives inside the
+# breeze_connect package folder). Put that folder on pathex so PyInstaller can
+# resolve "config" as a TOP-LEVEL module and bundle it — otherwise the EXE
+# crashes with: ModuleNotFoundError: No module named 'config'
+import importlib.util
+_bc_spec = importlib.util.find_spec("breeze_connect")
+BREEZE_DIR = os.path.dirname(_bc_spec.origin)
+if not os.path.isfile(os.path.join(BREEZE_DIR, "config.py")):
+    raise SystemExit(f"breeze_connect/config.py not found in {BREEZE_DIR}")
+
 a = Analysis(
     ["main.py"],
-    pathex=["."],
+    pathex=[".", BREEZE_DIR],
     binaries=[],
     datas=ctk_datas,
     hiddenimports=[
-        # breeze_connect may import these lazily
+        # breeze_connect internals
         "breeze_connect",
+        "breeze_connect.breeze_connect",
+        "config",
         "socketio",
-        "websocket",
+        "socketio.client",
+        "socketio.exceptions",
         "engineio",
+        "engineio.client",
+        "websocket",
+        "websocket._http",
+        "websocket._socket",
+        "websocket._ssl_compat",
         # pandas internals
         "pandas._libs.tslibs.np_datetime",
         "pandas._libs.tslibs.nattype",
@@ -38,7 +59,7 @@ a = Analysis(
         "core.downloader",
         "gui",
         "gui.app",
-    ],
+    ] + breeze_hidden,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
