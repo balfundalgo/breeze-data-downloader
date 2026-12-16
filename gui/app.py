@@ -79,11 +79,6 @@ class BreezeDownloaderApp(ctk.CTk):
             "max_workers":       int(self.var_workers.get()),
             "calls_per_minute":  int(self.var_cpm.get()),
             "download_spot":     bool(self.var_spot.get()),
-            "download_futures":  bool(self.var_futures.get()),
-            "download_vix":      bool(self.var_vix.get()),
-            "expiry_near":       bool(self.var_exp_near.get()),
-            "expiry_next":       bool(self.var_exp_next.get()),
-            "expiry_far":        bool(self.var_exp_far.get()),
             "chunk_minutes":     int(self.var_chunk_min.get()),
         }
         with open(CONFIG_FILE, "w") as f:
@@ -103,11 +98,6 @@ class BreezeDownloaderApp(ctk.CTk):
         if "max_workers"      in c: self.var_workers.set(c["max_workers"])
         if "calls_per_minute" in c: self.var_cpm.set(c["calls_per_minute"])
         if "download_spot"    in c: self.var_spot.set(c["download_spot"])
-        if "download_futures" in c: self.var_futures.set(c["download_futures"])
-        if "download_vix"     in c: self.var_vix.set(c["download_vix"])
-        if "expiry_near"      in c: self.var_exp_near.set(c["expiry_near"])
-        if "expiry_next"      in c: self.var_exp_next.set(c["expiry_next"])
-        if "expiry_far"       in c: self.var_exp_far.set(c["expiry_far"])
         if "chunk_minutes"    in c: self.var_chunk_min.set(c["chunk_minutes"])
         # Trigger chunk visibility
         self._on_interval_change(self.var_interval.get())
@@ -132,7 +122,7 @@ class BreezeDownloaderApp(ctk.CTk):
 
         ctk.CTkLabel(
             hdr,
-            text="ICICI Breeze  ·  NIFTY / BANKNIFTY / Stocks",
+            text="ICICI Breeze  ·  NIFTY / BANKNIFTY Options",
             font=ctk.CTkFont(size=11),
             text_color=C_DIM,
         ).place(relx=1, rely=0.5, anchor="e", x=-14)
@@ -228,14 +218,9 @@ class BreezeDownloaderApp(ctk.CTk):
         self.var_to_date     = ctk.StringVar(value=date.today().isoformat())
         self.var_out_dir     = ctk.StringVar(value="breeze_data")
         self.var_strike_range = ctk.DoubleVar(value=3000)
-        self.var_workers     = ctk.DoubleVar(value=100)
-        self.var_cpm         = ctk.DoubleVar(value=300)
+        self.var_workers     = ctk.DoubleVar(value=20)
+        self.var_cpm         = ctk.DoubleVar(value=90)
         self.var_spot        = ctk.BooleanVar(value=True)
-        self.var_futures     = ctk.BooleanVar(value=False)
-        self.var_vix         = ctk.BooleanVar(value=False)
-        self.var_exp_near    = ctk.BooleanVar(value=True)   # near expiry (default)
-        self.var_exp_next    = ctk.BooleanVar(value=False)  # next expiry
-        self.var_exp_far     = ctk.BooleanVar(value=False)  # far expiry
         self.var_chunk_min   = ctk.DoubleVar(value=15)
 
         def lbl(text, row, col=0, **kw):
@@ -305,73 +290,28 @@ class BreezeDownloaderApp(ctk.CTk):
 
         # Workers
         lbl("Max Workers", 7)
-        slider_row(parent, self.var_workers, 1, 200, 199).grid(
+        slider_row(parent, self.var_workers, 1, 50, 49).grid(
             row=7, column=1, padx=(0, 24), pady=(14, 4), sticky="w")
 
         # CPM
         lbl("API Calls / Min", 8)
-        slider_row(parent, self.var_cpm, 10, 500, 490).grid(
+        slider_row(parent, self.var_cpm, 10, 200, 190).grid(
             row=8, column=1, padx=(0, 24), pady=(14, 4), sticky="w")
 
         # Chunk minutes (1sec only)
         self._lbl_chunk = ctk.CTkLabel(
-            parent, text="Chunk Size (min)\n⚠️ max 15 for 1sec", font=ctk.CTkFont(size=12, weight="bold"),
+            parent, text="Chunk Size (min)", font=ctk.CTkFont(size=12, weight="bold"),
             anchor="w",
         )
         self._lbl_chunk.grid(row=9, column=0, padx=(24, 12), pady=(14, 4), sticky="w")
-        self._frame_chunk = slider_row(parent, self.var_chunk_min, 5, 15, 10)
+        self._frame_chunk = slider_row(parent, self.var_chunk_min, 5, 60, 11)
         self._frame_chunk.grid(row=9, column=1, padx=(0, 24), pady=(14, 4), sticky="w")
 
         # Spot toggle
         ctk.CTkCheckBox(
             parent, text="Download Spot Data alongside options",
             variable=self.var_spot, font=ctk.CTkFont(size=12),
-        ).grid(row=10, column=0, columnspan=2, padx=24, pady=(16, 4), sticky="w")
-
-        # Futures toggle
-        ctk.CTkCheckBox(
-            parent,
-            text="Download Futures  (NIFTY & BANKNIFTY, auto-detects expiry)",
-            variable=self.var_futures, font=ctk.CTkFont(size=12),
-        ).grid(row=11, column=0, columnspan=2, padx=24, pady=(4, 4), sticky="w")
-
-        # VIX toggle
-        ctk.CTkCheckBox(
-            parent,
-            text="Download India VIX  (saved to INDVIX_1MIN / INDVIX_1SEC folder)",
-            variable=self.var_vix, font=ctk.CTkFont(size=12),
-        ).grid(row=12, column=0, columnspan=2, padx=24, pady=(4, 8), sticky="w")
-
-        # ── Expiry selection (near / next / far) ──────────────────────────
-        ctk.CTkLabel(
-            parent, text="Option expiries to download:",
-            font=ctk.CTkFont(size=12, weight="bold"),
-        ).grid(row=13, column=0, columnspan=2, padx=24, pady=(8, 2), sticky="w")
-
-        exp_frame = ctk.CTkFrame(parent, fg_color="transparent")
-        exp_frame.grid(row=14, column=0, columnspan=2, padx=24, pady=(0, 4), sticky="w")
-
-        ctk.CTkCheckBox(
-            exp_frame, text="Near (nearest active)",
-            variable=self.var_exp_near, font=ctk.CTkFont(size=12),
-        ).grid(row=0, column=0, padx=(0, 18), pady=2, sticky="w")
-        ctk.CTkCheckBox(
-            exp_frame, text="Next (2nd upcoming)",
-            variable=self.var_exp_next, font=ctk.CTkFont(size=12),
-        ).grid(row=0, column=1, padx=(0, 18), pady=2, sticky="w")
-        ctk.CTkCheckBox(
-            exp_frame, text="Far (3rd upcoming)",
-            variable=self.var_exp_far, font=ctk.CTkFont(size=12),
-        ).grid(row=0, column=2, padx=(0, 0), pady=2, sticky="w")
-
-        ctk.CTkLabel(
-            parent,
-            text=("NIFTY: near/next/far = this/next/following weekly.   "
-                  "BANKNIFTY: this/next/following monthly.\n"
-                  "Selecting Next/Far multiplies download size & time. "
-                  "Each expiry is saved to its own folder."),
-            font=ctk.CTkFont(size=10), text_color="#8899aa", justify="left",
-        ).grid(row=15, column=0, columnspan=2, padx=24, pady=(0, 16), sticky="w")
+        ).grid(row=10, column=0, columnspan=2, padx=24, pady=(16, 8), sticky="w")
 
     # ── Download Tab ──────────────────────────────────────────────────────────
 
@@ -412,21 +352,13 @@ class BreezeDownloaderApp(ctk.CTk):
         bf = ctk.CTkFrame(parent, fg_color="transparent")
         bf.grid(row=1, column=0, padx=8, pady=4, sticky="ew")
 
-        self._btn_start_sf = ctk.CTkButton(
-            bf, text="▶  Spot + Futures + VIX", width=200, height=42,
+        self._btn_start = ctk.CTkButton(
+            bf, text="▶  Start Download", width=180, height=42,
             fg_color=C_BTN_GREEN, hover_color=C_BTN_GHOVER,
-            font=ctk.CTkFont(size=13, weight="bold"),
-            command=self._start_sf_download,
+            font=ctk.CTkFont(size=14, weight="bold"),
+            command=self._start_download,
         )
-        self._btn_start_sf.pack(side="left", padx=(0, 8))
-
-        self._btn_start_opt = ctk.CTkButton(
-            bf, text="🎯  Download Options", width=180, height=42,
-            fg_color="#1565c0", hover_color="#1976d2",
-            font=ctk.CTkFont(size=13, weight="bold"),
-            command=self._start_options_download,
-        )
-        self._btn_start_opt.pack(side="left", padx=(0, 8))
+        self._btn_start.pack(side="left", padx=(0, 8))
 
         self._btn_stop = ctk.CTkButton(
             bf, text="⏹  Stop", width=110, height=42,
@@ -531,70 +463,23 @@ class BreezeDownloaderApp(ctk.CTk):
             return False
         return True
 
-    def _start_sf_download(self):
-        """Start Spot + Futures + VIX download (no options)."""
+    def _start_download(self):
         if not self._validate():
             return
         self._save_config()
         self._stop_event.clear()
+
+        # Reset stats
         for k in self._stat_vars:
             self._stat_vars[k].set("0")
-        self._totals = {"days":0,"files":0,"rows":0,"api_calls":0}
-        self._btn_start_sf.configure(state="disabled")
-        self._btn_start_opt.configure(state="disabled")
+        self._totals = {"days": 0, "files": 0, "rows": 0, "api_calls": 0}
+
+        self._btn_start.configure(state="disabled")
         self._btn_stop.configure(state="normal")
-        self._set_status("Downloading Spot + Futures + VIX…", C_ORANGE)
+        self._set_status("Downloading…", C_ORANGE)
         self.tabs.set("📥  Download")
 
-        config = self._build_config()
-        config["download_options"] = False   # ← skip options
-
-        def _run():
-            dl = BreezeDownloader(config, self._log_queue.put,
-                                  self._update_stat, self._stop_event)
-            if dl.connect():
-                dl.run()
-            self.after(0, self._on_download_done)
-
-        self._download_thread = threading.Thread(target=_run, daemon=True)
-        self._download_thread.start()
-
-    def _start_options_download(self):
-        """Start Options download (spot used as gate, futures skipped)."""
-        if not self._validate():
-            return
-        self._save_config()
-        self._stop_event.clear()
-        for k in self._stat_vars:
-            self._stat_vars[k].set("0")
-        self._totals = {"days":0,"files":0,"rows":0,"api_calls":0}
-        self._btn_start_sf.configure(state="disabled")
-        self._btn_start_opt.configure(state="disabled")
-        self._btn_stop.configure(state="normal")
-        self._set_status("Downloading Options…", C_ORANGE)
-        self.tabs.set("📥  Download")
-
-        config = self._build_config()
-        config["download_options"] = True
-        config["download_futures"] = False   # ← skip futures in options mode
-
-        def _run():
-            dl = BreezeDownloader(config, self._log_queue.put,
-                                  self._update_stat, self._stop_event)
-            if dl.connect():
-                dl.run()
-            self.after(0, self._on_download_done)
-
-        self._download_thread = threading.Thread(target=_run, daemon=True)
-        self._download_thread.start()
-
-    def _build_config(self) -> dict:
-        """Build config dict from current GUI state."""
-        # Safety: if no expiry slot ticked, default to near (avoid empty run)
-        if not (self.var_exp_near.get() or self.var_exp_next.get()
-                or self.var_exp_far.get()):
-            self.var_exp_near.set(True)
-        return {
+        config = {
             "api_key":              self.var_api_key.get().strip(),
             "api_secret":           self.var_api_secret.get().strip(),
             "api_session":          self.var_api_session.get().strip(),
@@ -607,13 +492,23 @@ class BreezeDownloaderApp(ctk.CTk):
             "max_workers":          int(self.var_workers.get()),
             "calls_per_minute":     float(self.var_cpm.get()),
             "download_spot":        bool(self.var_spot.get()),
-            "download_futures":     bool(self.var_futures.get()),
-            "download_vix":         bool(self.var_vix.get()),
-            "expiry_near":          bool(self.var_exp_near.get()),
-            "expiry_next":          bool(self.var_exp_next.get()),
-            "expiry_far":           bool(self.var_exp_far.get()),
             "chunk_minutes":        int(self.var_chunk_min.get()),
         }
+
+        def _run():
+            dl = BreezeDownloader(
+                config,
+                log_fn=self._log_queue.put,
+                stats_fn=self._update_stat,
+                stop_event=self._stop_event,
+            )
+            if dl.connect():
+                dl.run()
+            self.after(0, self._on_download_done)
+
+        self._download_thread = threading.Thread(target=_run, daemon=True)
+        self._download_thread.start()
+
     def _stop_download(self):
         self._stop_event.set()
         self._log_queue.put("⚠️ Stop signal sent — waiting for current tasks to finish…")
@@ -621,8 +516,7 @@ class BreezeDownloaderApp(ctk.CTk):
         self._set_status("Stopping…", C_ORANGE)
 
     def _on_download_done(self):
-        self._btn_start_sf.configure(state="normal")
-        self._btn_start_opt.configure(state="normal")
+        self._btn_start.configure(state="normal")
         self._btn_stop.configure(state="disabled")
         if self._stop_event.is_set():
             self._set_status("Stopped", C_DIM)
